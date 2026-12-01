@@ -7,7 +7,9 @@ stores the 64-byte program, drives instructions and data on `ui_in`, and pulses
 `uio[6]` to execute one step.
 
 See [the datasheet](docs/info.md) for the pin protocol and
-[the ISA proposal](docs/Proposal.md) for instruction encodings.
+[the ISA proposal](docs/Proposal.md) for instruction encodings. For setting up
+your own editable local copy and test environment, see the
+[local development guide](docs/LocalDevelopment.md).
 
 ## Test
 
@@ -22,6 +24,13 @@ make -C test test_units
 
 GitHub Actions runs the same RTL tests. Tiny Tapeout's `gl_test` workflow also
 uses the top-level cocotb suite against the gate-level netlist.
+The [verification guide](test/TEST_PLAN.md) maps each regression test to the
+behavior it checks and explains generated waveforms and gate-level setup.
+
+For a manual step-by-step terminal session, run `make -C test terminal`. Enter
+one hexadecimal byte at a time; the runner prints the PC, output byte, and
+`out_valid` after each step. For example, enter `60`, `2a`, and `78` to load
+and output `0x2A`.
 
 ## Build
 
