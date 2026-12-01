@@ -1,5 +1,6 @@
 `default_nettype none
 
+//Module for top integration
 module cpu(
   input wire clk,
   input wire rst_n,
@@ -36,6 +37,7 @@ module cpu(
   wire [7:0] instr = second ? ir : ui_in;
   
   //exec is high for one clock after each rising edge of step
+  //this is meant to only do the instruction on the "rising edge of step" so it is done once per step
   assign exec = step_sync[1] & ~step_sync[2];
   
   always @(posedge clk or negedge rst_n) begin
@@ -45,7 +47,10 @@ module cpu(
       second <= 1'b0;
     end
     else begin
+      //record latest step value
       step_sync <= {step_sync[1:0], step};
+
+      //if on the rising edge of step clear the second, save byte if its a two byte
       if(exec) begin
         if(second) second <= 1'b0;
         else if(two_byte) begin
@@ -58,12 +63,16 @@ module cpu(
 
   always @(*) begin
     case(pc_src)
+      //PC is from long imm
       2'd1:    jump_loc = ui_in[5:0];
+      //PC is from stack (RET)
       2'd2:    jump_loc = stack_top;
+      //PC is from one byte instruction imm
       default: jump_loc = {1'b0, instr[4:0]};
     endcase
  end
 
+  //Connect each required point
   control controlCPU(
     .instr(instr),
     .second(second),
