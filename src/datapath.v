@@ -1,5 +1,5 @@
 `default_nettype none
-
+//Datapath module
 module datapath (
   input  wire clk,
   input  wire rst_n,
@@ -20,7 +20,7 @@ module datapath (
   output wire acc_zero
 
 );
-
+  //b value params
   localparam B_REG     = 3'd0;
   localparam B_IMM     = 3'd1;
   localparam B_OPERAND = 3'd2;
@@ -37,7 +37,7 @@ module datapath (
   wire       alu_carry;
 
 
-  
+    //connect points
     alu adp (
       .a(acc_data),
       .b(b),
@@ -60,9 +60,12 @@ module datapath (
         .acc_data(acc_data),
         .acc_zero(acc_zero)
     );
+
+  
   assign imm_new = {{3{imm_signed & instr[4]}}, instr[4:0]}; //check if msb is 1 and if imm can be signed. if so fill the rest with 1
   always @(*) begin
       case(b_sel)
+        //set b
         B_IMM:     b = imm_new;
         B_OPERAND: b = operand;
         B_CARRY:   b = {7'b0, carry_flag};
@@ -79,6 +82,7 @@ module datapath (
       hi_reg <= 0;
     end
     else begin
+      //Store out output, output valid, carry, and high byte 
       if(out_use) output_reg <= acc_data;
       if(exec) out_valid <= out_use;
       if(carry_use) carry_flag <= alu_carry;
