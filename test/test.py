@@ -1,6 +1,14 @@
 # SPDX-FileCopyrightText: © 2024 Tiny Tapeout
 # SPDX-License-Identifier: Apache-2.0
 
+"""Pin-level cocotb regression for the 298Ap Tiny Tapeout CPU.
+
+The helpers in this module model only the external host interface: a byte on
+``ui_in`` followed by a synchronized rising pulse on ``uio_in[6]``. Assertions
+read public pins rather than internal RTL signals, which keeps the suite usable
+for both RTL and gate-level simulation. See TEST_PLAN.md for a coverage map.
+"""
+
 import random
 
 import cocotb
@@ -8,7 +16,9 @@ from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles
 
 
+# A deliberately slow simulation clock makes step waveforms easy to inspect.
 CLOCK_PERIOD_US = 10
+# Bit 6 is the sole input on the bidirectional bus: the host step pulse.
 STEP_BIT = 0x40
 
 
@@ -18,6 +28,11 @@ def value(signal):
 
 
 async def reset(dut):
+    """Reset the top-level DUT and check its externally visible reset state.
+
+    The helper starts a simulation clock, then its reset assertions document
+    the required pin contract before reset is released.
+    """
     dut.clk.value = 0
     dut.ena.value = 1
     dut.ui_in.value = 0
@@ -43,20 +58,24 @@ async def step(dut, byte, high_cycles=4, low_cycles=4):
 
 
 async def instruction(dut, opcode, operand=None, high_cycles=4, low_cycles=4):
+    """Send a one-byte instruction or both bytes of a two-byte instruction."""
     await step(dut, opcode, high_cycles, low_cycles)
     if operand is not None:
         await step(dut, operand, high_cycles, low_cycles)
 
 
 def pc(dut):
+    """Return the six-bit program counter exposed on `uio_out[5:0]`."""
     return value(dut.uio_out) & 0x3F
 
 
 def out_valid(dut):
+    """Return the one-step OUT strobe exposed on `uio_out[7]`."""
     return (value(dut.uio_out) >> 7) & 1
 
 
 async def program_step(dut, program, high_cycles=4, low_cycles=4):
+    """Fetch a host-program byte at the visible PC, then execute one step."""
     address = pc(dut)
     await step(dut, program[address], high_cycles, low_cycles)
     return address
@@ -64,6 +83,7 @@ async def program_step(dut, program, high_cycles=4, low_cycles=4):
 
 @cocotb.test()
 async def test_reset_and_pin_directions(dut):
+    """Reset initializes visible state and reserves only uio[6] as an input."""
     await reset(dut)
     assert value(dut.uio_oe) == 0xBF
     assert pc(dut) == 0
@@ -73,6 +93,7 @@ async def test_reset_and_pin_directions(dut):
 
 @cocotb.test()
 async def test_no_execution_without_step(dut):
+    """Input-bus changes alone must not latch or execute an instruction."""
     await reset(dut)
     dut.ui_in.value = 0x60  # LDI prefix; it must not be latched without step.
     await ClockCycles(dut.clk, 20)
@@ -87,6 +108,7 @@ async def test_no_execution_without_step(dut):
 
 @cocotb.test()
 async def test_alu_operations(dut):
+    """Check each register-based ALU operation through the OUT interface."""
     await reset(dut)
     await instruction(dut, 0x60, 0x33)  # LDI 0x33
     await step(dut, 0x31)                # STORE R1
@@ -112,6 +134,7 @@ async def test_alu_operations(dut):
 
 @cocotb.test()
 async def test_multiply_and_mfhi(dut):
+    """Check low and high bytes of 0xFF × 0xFF via MUL and MFHI."""
     await reset(dut)
     await instruction(dut, 0x60, 0xFF)
     await step(dut, 0x31)  # R1 = 0xFF
@@ -128,6 +151,7 @@ async def test_multiply_and_mfhi(dut):
 
 @cocotb.test()
 async def test_immediate_widths_and_signed_addi(dut):
+    """Exercise five-bit immediate limits, signed ADDI, and full-byte LDI."""
     await reset(dut)
     await step(dut, 0xBF)  # LOADI 31
     await step(dut, 0x78)
@@ -148,6 +172,7 @@ async def test_immediate_widths_and_signed_addi(dut):
 
 @cocotb.test()
 async def test_long_jumps_and_conditions(dut):
+    """Run a host-held program that takes LJ, LJZ, and LJNZ paths."""
     await reset(dut)
     program = [0] * 64
     program[0:2] = [0x61, 40]       # LJ 40
@@ -182,6 +207,7 @@ async def test_long_jumps_and_conditions(dut):
 
 @cocotb.test()
 async def test_carry_and_16_bit_add_subtract(dut):
+    """Use short programs to verify carry/borrow, LJC, ADDC, and SUBC."""
     await reset(dut)
     program = [0] * 64
     program[0:9] = [0x60, 1, 0x31, 0x60, 0xFF, 0x41, 0x78, 0x64, 50]
@@ -208,6 +234,7 @@ async def test_carry_and_16_bit_add_subtract(dut):
 
 @cocotb.test()
 async def test_nested_call_and_return(dut):
+    """Verify nested CALL/RET sequencing through the four-entry return stack."""
     await reset(dut)
     program = [0] * 64
     program[0:4] = [0x65, 10, 0x78, 0x00]  # CALL 10; output after return
@@ -225,6 +252,7 @@ async def test_nested_call_and_return(dut):
 
 @cocotb.test()
 async def test_input_instruction(dut):
+    """IN holds the PC for its opcode and consumes host data on step two."""
     await reset(dut)
     await step(dut, 0x66)  # IN opcode uses the current program address.
     assert pc(dut) == 0
@@ -237,6 +265,7 @@ async def test_input_instruction(dut):
 
 @cocotb.test()
 async def test_out_valid_repeats_for_same_value(dut):
+    """Each OUT creates a strobe, even when it repeats the held output byte."""
     await reset(dut)
     await instruction(dut, 0x60, 0xA5)
     for _ in range(2):
@@ -250,6 +279,7 @@ async def test_out_valid_repeats_for_same_value(dut):
 
 @cocotb.test()
 async def test_pc_wraparound(dut):
+    """PC advances modulo 64 for ordinary one-byte instructions."""
     await reset(dut)
     for expected in range(1, 65):
         await step(dut, 0x00)
@@ -259,6 +289,7 @@ async def test_pc_wraparound(dut):
 
 @cocotb.test()
 async def test_unused_bytes_are_no_ops(dut):
+    """Unused encodings advance PC without altering visible output state."""
     await reset(dut)
     await instruction(dut, 0x60, 0x5C)
     await step(dut, 0x78)
@@ -275,6 +306,7 @@ async def test_unused_bytes_are_no_ops(dut):
 
 @cocotb.test()
 async def test_fibonacci_at_four_step_speeds(dut):
+    """Run one program at several legal high/low step-pulse durations."""
     program = [0] * 64
     program[0:14] = [
         0x60, 0x00, 0x31,  # R1 = 0 (previous)
@@ -298,7 +330,12 @@ async def test_fibonacci_at_four_step_speeds(dut):
 
 
 class CpuModel:
-    """Small architectural model used to check random top-level programs."""
+    """Small architectural model used to check random top-level programs.
+
+    The model mirrors architectural state only; it does not mirror RTL
+    implementation details. The randomized test compares its host-visible PC,
+    output byte, and OUT-valid result after every simulated step.
+    """
 
     def __init__(self):
         self.pc = 0
@@ -313,6 +350,12 @@ class CpuModel:
         self.stack = [0] * 4
 
     def execute(self, data):
+        """Execute one host-supplied byte using the documented ISA semantics.
+
+        `data` is an opcode unless the model is awaiting a second byte of a
+        long instruction. As with the real host protocol, IN data comes from
+        the caller rather than the 64-byte program array.
+        """
         self.out_valid = 0
         if self.second:
             opcode = self.ir
@@ -415,11 +458,14 @@ class CpuModel:
 
 @cocotb.test()
 async def test_10000_random_bytes_against_model(dut):
+    """Compare 10,000 deterministic pin-level steps with CpuModel state."""
     await reset(dut)
     rng = random.Random(0x298A)
     program = [rng.randrange(256) for _ in range(64)]
     model = CpuModel()
 
+    # A fixed seed keeps failures reproducible while covering mixed opcodes,
+    # control flow, IN data, and unused encodings in one long execution.
     for cycle in range(10000):
         if model.second and (model.ir & 7) == 6:
             byte = rng.randrange(256)  # IN data comes from the host.

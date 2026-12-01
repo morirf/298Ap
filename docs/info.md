@@ -60,7 +60,9 @@ The suite covers reset and idle behavior, all ALU operations, multiply and
 calls, `IN`, repeated `OUT` strobes, program-counter wraparound, unused
 opcodes, Fibonacci at four step widths, and 10,000 deterministic random steps
 checked against a Python instruction-set model. The GitHub test workflow also
-runs the ALU and register-file unit testbenches.
+runs the ALU and register-file unit testbenches. The
+[verification guide](../test/TEST_PLAN.md) includes the test inventory,
+waveform workflow, and gate-level prerequisites.
 
 ## External hardware
 

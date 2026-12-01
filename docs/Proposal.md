@@ -137,4 +137,5 @@ and the high byte to `HI`; `MFHI` makes the high byte available through `OUT`.
 Run `make -B` in `test/` for the cocotb top-level suite. It is also used by the
 Tiny Tapeout gate-level test flow. The Python model test runs 10,000 steps on a
 fixed-seed random 64-byte program and compares the visible PC, output value,
-and `OUT` strobe after every step.
+and `OUT` strobe after every step. See the [verification guide](../test/TEST_PLAN.md)
+for the complete test inventory, waveform workflow, and gate-level prerequisites.
