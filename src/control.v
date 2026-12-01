@@ -1,12 +1,14 @@
 `default_nettype none
 `timescale 1ns/1ps
 
+
+//Control module
 module control (
-  input  wire [7:0] instr,        
-  input  wire second,    //instr is latched, ui_in is its second byte
-  input  wire acc_zero,               
+  input  wire [7:0] instr,        //Instruciton byte
+  input  wire second,    //instr is latched, ui_in is its second byte (for two byte instruction)
+  input  wire acc_zero,           //accumulator zero for jz
   input  wire carry,
-  output reg [3:0] alu_op,
+  output reg [3:0] alu_op,     //Alu operation
   output reg [2:0] b_sel,      //ALU operand B source
   output reg acc_use,  //Accumulator used
   output reg reg_use,  //Register used
@@ -42,19 +44,19 @@ module control (
   localparam FN_SYS   = 4'b0010;
 
   //NO OPERAND INSTRUCTIONS
-  localparam SYS_RET    = 3'd1;
-  localparam SYS_MFHI   = 3'd2;
-  localparam SYS_ADDC   = 3'd5;
-  localparam SYS_SUBC   = 3'd6;
+  localparam SYS_RET    = 3'd1; //RET instruction
+  localparam SYS_MFHI   = 3'd2; //Output high byte of multiplication
+  localparam SYS_ADDC   = 3'd5; //Ouptut add carry
+  localparam SYS_SUBC   = 3'd6; //Output subtract carry
 
   //TWO BYTE INTRUCTIONS
-  localparam LONG_LDI  = 3'd0;
-  localparam LONG_LJ   = 3'd1;
-  localparam LONG_LJZ  = 3'd2;
-  localparam LONG_LJNZ = 3'd3;
-  localparam LONG_LJC  = 3'd4;
-  localparam LONG_CALL = 3'd5;
-  localparam LONG_IN   = 3'd6;
+  localparam LONG_LDI  = 3'd0; //Load immediate 8bits
+  localparam LONG_LJ   = 3'd1; //Jump 6bits
+  localparam LONG_LJZ  = 3'd2; //Jump zero 6bits
+  localparam LONG_LJNZ = 3'd3; //Jump not zero 6bits
+  localparam LONG_LJC  = 3'd4; //Jump if carry 6bits
+  localparam LONG_CALL = 3'd5; //Call instruction
+  localparam LONG_IN   = 3'd6; //Next byte comes from rp2040
 
   //B Select
 
@@ -127,6 +129,7 @@ always @(*) begin
       FN_SYS: begin
         case(instr[2:0])
           SYS_RET: begin
+            //PC is loaded, and take from top of stack, then pop that value from stack
             pc_load = 1'b1;
             pc_src = PC_STACK;
             pop = 1'b1;
@@ -137,12 +140,14 @@ always @(*) begin
             acc_use = 1'b1;
           end
           SYS_ADDC: begin
+            //Add carry
             alu_op = ALU_ADD;
             b_sel = B_CARRY;
             acc_use = 1'b1;
             carry_use = 1'b1;
           end
           SYS_SUBC: begin
+            //Subtract carry
             alu_op = ALU_SUB;
             b_sel = B_CARRY;
             acc_use = 1'b1;
@@ -157,7 +162,9 @@ always @(*) begin
       //Two byte instructions
       FN_LONG: begin
         alu_op = 4'b0000;
+        //skip this value as its not an instruction
         if(instr[2:0] != 3'd7) begin
+          //If it is not the second value, declare its 2 byte and hold the pc value if in is called
           if(!second) begin
             two_byte = 1'b1;
             pc_hold = (instr[2:0] == LONG_IN);
@@ -170,6 +177,7 @@ always @(*) begin
                 b_sel = B_OPERAND;
                 acc_use = 1'b1;
               end
+              //Adjust PC based on condition for all of these
               LONG_LJ: begin
                 pc_load = 1'b1;
               end
@@ -200,21 +208,25 @@ always @(*) begin
   end
   else begin
     case(instr[6:5])
-      2'b00: begin
+      2'b00: begin  
+        //Add immediate
         alu_op = ALU_ADD;
         acc_use = 1'b1;
         b_sel = B_IMM;
         imm_signed = 1'b1;
       end
       2'b01: begin
+        //Load immediate
         alu_op = ALU_LOAD;
         acc_use = 1'b1;
         b_sel = B_IMM;
       end
       2'b10: begin
+        //Jump zero
         pc_load = acc_zero;
       end
       2'b11: begin
+        //Jump
         pc_load = 1'b1;
       end
     endcase
